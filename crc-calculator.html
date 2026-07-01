@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRC 校验计算器</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0a;--surface:#111;--border:#222;
+  --text:#e0e0e0;--dim:#666;--accent:#ff6900;
+  --accent2:#00d4aa;--red:#ff4444;--blue:#4488ff;
+  --mono:'SF Mono','JetBrains Mono','Fira Code','Cascadia Code',monospace;
+}
+body{font-family:var(--mono);background:var(--bg);color:var(--text);min-height:100vh;padding:40px 20px}
+.container{max-width:900px;margin:0 auto}
+h1{font-size:28px;font-weight:700;letter-spacing:-1px;margin-bottom:6px}
+h1 span{color:var(--accent)}
+.subtitle{color:var(--dim);font-size:13px;margin-bottom:40px}
+label.form-label{display:block;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+.input-group{margin-bottom:24px}
+.input-row{display:flex;gap:16px;flex-wrap:wrap}
+.input-row .input-group{flex:1;min-width:200px}
+input[type="text"],select,textarea{
+  width:100%;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);font-family:var(--mono);font-size:14px;
+  padding:12px 16px;outline:none;transition:border-color .2s;
+  border-radius:0;-webkit-appearance:none;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:60px}
+select{cursor:pointer}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--accent);color:#000;font-family:var(--mono);
+  font-size:14px;font-weight:600;padding:12px 32px;
+  border:none;cursor:pointer;letter-spacing:.5px;transition:opacity .2s;
+}
+.btn:hover{opacity:.85}
+
+.result-box{margin-top:32px;padding:24px;background:var(--surface);border:1px solid var(--border)}
+.result-header{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:16px}
+.result-value{font-size:20px;font-weight:700;color:var(--accent2);word-break:break-all}
+.result-meta{margin-top:12px;font-size:12px;color:var(--dim)}
+.result-meta span{color:var(--text)}
+
+.steps-container{margin-top:32px}
+.steps-header{
+  font-size:12px;color:var(--dim);text-transform:uppercase;
+  letter-spacing:1px;margin-bottom:16px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+}
+.step{padding:16px;background:var(--surface);border:1px solid var(--border);margin-bottom:8px;font-size:13px;overflow-x:auto}
+.step-num{color:var(--accent);font-weight:700;margin-right:12px;font-size:11px}
+.step-label{color:var(--dim);font-size:11px;margin-bottom:8px}
+.step-binary{white-space:pre;line-height:1.8}
+.c-div{color:var(--text)}
+.c-pol{color:var(--blue)}
+.c-xor{color:var(--accent2)}
+.c-dim{color:var(--dim)}
+.c-acc{color:var(--accent);font-weight:700}
+.c-res{color:var(--red);font-weight:700}
+
+.info-bar{
+  display:flex;gap:24px;flex-wrap:wrap;
+  padding:16px;background:var(--surface);border:1px solid var(--border);
+  margin-bottom:24px;font-size:12px;
+}
+.info-label{color:var(--dim);margin-bottom:4px}
+.info-val{color:var(--text);font-weight:600}
+
+.toggle-row{display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap}
+.toggle-row label{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:12px;color:var(--dim);cursor:pointer;
+  text-transform:none;letter-spacing:0;
+}
+.toggle-row input[type="checkbox"]{accent-color:var(--accent)}
+.custom-poly{display:none}
+.custom-poly.show{display:block}
+.verify-box{
+  margin-top:16px;padding:16px;background:var(--surface);
+  border:1px solid var(--accent2);font-size:13px;
+}
+.fade-in{animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>CRC <span>Calculator</span></h1>
+  <p class="subtitle">循环冗余校验 · 模2除法过程演示</p>
+
+  <div class="input-row">
+    <div class="input-group">
+      <label class="form-label">输入模式</label>
+      <select id="inputMode">
+        <option value="binary">二进制 (如 11010110)</option>
+        <option value="hex">十六进制 (如 A3F0)</option>
+        <option value="text">文本 (ASCII)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label class="form-label">CRC 多项式</label>
+      <select id="polySelect">
+        <option value="4">CRC-4/ITU (x⁴+x+1)</option>
+        <option value="8" selected>CRC-8 (x⁸+x²+x+1)</option>
+        <option value="12">CRC-12 (x¹²+x¹¹+x³+x²+x+1)</option>
+        <option value="16">CRC-16/IBM (x¹⁶+x¹⁵+x²+1)</option>
+        <option value="32">CRC-32 (x³²+x²⁶+x²³+…+1)</option>
+        <option value="custom">自定义多项式</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="input-group custom-poly" id="customPolyGroup">
+    <label class="form-label">自定义多项式 (二进制，如 10011 表示 x⁴+x+1)</label>
+    <input type="text" id="customPoly" placeholder="例如 10011">
+  </div>
+
+  <div class="input-group">
+    <label class="form-label">数据</label>
+    <textarea id="dataInput" placeholder="输入数据…">1101011011</textarea>
+  </div>
+
+  <div class="toggle-row">
+    <label><input type="checkbox" id="showAllSteps" checked> 显示全部除法步骤</label>
+    <label><input type="checkbox" id="showAppendZeros" checked> 显示补零过程</label>
+    <label><input type="checkbox" id="showVerify" checked> 显示校验验证</label>
+  </div>
+
+  <button class="btn" onclick="calculate()">计算 CRC ▸</button>
+
+  <div id="output"></div>
+</div>
+
+<script>
+const POLYNOMIALS = {
+  '4':  { bits: '10011',                                    name: 'CRC-4/ITU' },
+  '8':  { bits: '100000111',                                 name: 'CRC-8' },
+  '12': { bits: '1100000001111',                             name: 'CRC-12' },
+  '16': { bits: '11000000000000101',                         name: 'CRC-16/IBM' },
+  '32': { bits: '100000100110000010001110110110111',         name: 'CRC-32' },
+};
+
+document.getElementById('polySelect').addEventListener('change', e => {
+  document.getElementById('customPolyGroup').classList.toggle('show', e.target.value === 'custom');
+});
+
+function parseInput(raw, mode) {
+  if (mode === 'binary') {
+    const c = raw.replace(/[^01]/g, '');
+    if (!c) throw new Error('请输入有效的二进制数据');
+    return c;
+  }
+  if (mode === 'hex') {
+    const c = raw.replace(/[^0-9a-fA-F]/g, '');
+    if (!c) throw new Error('请输入有效的十六进制数据');
+    return Array.from(c).map(ch => parseInt(ch, 16).toString(2).padStart(4, '0')).join('');
+  }
+  if (mode === 'text') {
+    if (!raw) throw new Error('请输入文本数据');
+    return Array.from(raw).map(ch => ch.charCodeAt(0).toString(2).padStart(8, '0')).join('');
+  }
+}
+
+function getPolynomial() {
+  const sel = document.getElementById('polySelect').value;
+  if (sel === 'custom') {
+    const raw = document.getElementById('customPoly').value.replace(/[^01]/g, '');
+    if (!raw || raw.length < 2 || raw[0] !== '1')
+      throw new Error('自定义多项式须以 1 开头且至少 2 位');
+    return { bits: raw, name: '自定义' };
+  }
+  return POLYNOMIALS[sel];
+}
+
+/* ═══════════════════════════════════════
+   核心算法：模 2 除法
+   ═══════════════════════════════════════ */
+function mod2divide(data, divisor) {
+  const r = divisor.length - 1;
+  const padded = data + '0'.repeat(r);
+  const steps = [];
+  let window_ = padded.slice(0, divisor.length);
+
+  for (let pos = divisor.length; pos <= padded.length; pos++) {
+    const before = window_;
+    let xorResult;
+    const didXor = before[0] === '1';
+
+    if (didXor) {
+      xorResult = '';
+      for (let i = 0; i < divisor.length; i++)
+        xorResult += before[i] !== divisor[i] ? '1' : '0';
+    } else {
+      // XOR with all-zeros → unchanged
+      xorResult = before;
+    }
+
+    // Drop leading bit, bring in next bit from padded stream
+    const nextBit = pos < padded.length ? padded[pos] : '';
+    window_ = xorResult.slice(1) + nextBit;
+
+    steps.push({ stepNum: steps.length + 1, before, didXor, xorResult, nextBit, after: window_ });
+  }
+
+  let remainder = window_;
+  while (remainder.length < r) remainder = '0' + remainder;
+  return { padded, steps, remainder, r };
+}
+
+/* ═══════════════════════════════════════
+   验证：将 数据+CRC 再做一次模2除，余数应为0
+   ═══════════════════════════════════════ */
+function verify(encoded, divisor) {
+  const r = divisor.length - 1;
+  let w = encoded.slice(0, divisor.length);
+  for (let pos = divisor.length; pos <= encoded.length; pos++) {
+    if (w[0] === '1') {
+      let x = '';
+      for (let i = 0; i < divisor.length; i++) x += w[i] !== divisor[i] ? '1' : '0';
+      w = x.slice(1) + (pos < encoded.length ? encoded[pos] : '');
+    } else {
+      w = w.slice(1) + (pos < encoded.length ? encoded[pos] : '');
+    }
+  }
+  while (w.length < r) w = '0' + w;
+  return w;
+}
+
+/* ═══════════════════════════════════════
+   渲染
+   ═══════════════════════════════════════ */
+function calculate() {
+  const out = document.getElementById('output');
+  try {
+    const mode  = document.getElementById('inputMode').value;
+    const raw   = document.getElementById('dataInput').value;
+    const data  = parseInput(raw, mode);
+    const poly  = getPolynomial();
+    const divisor = poly.bits;
+    const showAll   = document.getElementById('showAllSteps').checked;
+    const showZeros = document.getElementById('showAppendZeros').checked;
+    const showVer   = document.getElementById('showVerify').checked;
+
+    const result    = mod2divide(data, divisor);
+    const crc       = result.remainder;
+    const encoded   = data + crc;
+    const crcHex    = BigInt('0b' + (crc || '0')).toString(16).toUpperCase();
+    const verifyRem = showVer ? verify(encoded, divisor) : null;
+
+    let h = '<div class="fade-in">';
+
+    /* ---- info bar ---- */
+    h += `<div class="info-bar">
+      <div><div class="info-label">算法</div><div class="info-val">${poly.name}</div></div>
+      <div><div class="info-label">多项式</div><div class="info-val">${divisor}</div></div>
+      <div><div class="info-label">阶数</div><div class="info-val">${divisor.length - 1}</div></div>
+      <div><div class="info-label">数据</div><div class="info-val">${data.length} bit</div></div>
+    </div>`;
+
+    /* ---- result ---- */
+    h += `<div class="result-box">
+      <div class="result-header">CRC 校验码</div>
+      <div class="result-value">${crc}</div>
+      <div class="result-meta">
+        HEX: <span>${crcHex}</span> &nbsp;|&nbsp;
+        完整编码 (数据+CRC): <span>${encoded}</span>
+      </div>
+    </div>`;
+
+    /* ---- verify ---- */
+    if (showVer) {
+      const ok = /^0+$/.test(verifyRem);
+      const borderC = ok ? 'var(--accent2)' : 'var(--red)';
+      const msg = ok
+        ? '验证通过 — 余数为 0，编码数据无误'
+        : `验证失败 — 余数 ${verifyRem}，不为 0`;
+      h += `<div class="verify-box" style="border-color:${borderC}">
+        <div class="step-label"><span class="step-num" style="color:${borderC}">VERIFY</span>
+        将完整编码 ${encoded} 除以多项式 ${divisor}</div>
+        <div style="margin-top:8px;color:${borderC};font-weight:600">${msg}</div>
+      </div>`;
+    }
+
+    /* ---- 补零 ---- */
+    if (showZeros) {
+      h += `<div class="steps-container"><div class="steps-header"><span>补零过程</span></div>
+        <div class="step"><div class="step-label">在原始数据末尾追加 ${result.r} 个 0（多项式阶数）</div>
+        <div class="step-binary"><span class="c-div">${data}</span><span class="c-dim">${'0'.repeat(result.r)}</span>
+        <span class="c-dim">  ← 共 ${result.padded.length} bit</span></div></div></div>`;
+    }
+
+    /* ---- 除法步骤 ---- */
+    const total = result.steps.length;
+    const maxShow = showAll ? total : Math.min(total, 8);
+    const warn = !showAll && total > 8
+      ? `<span style="color:var(--accent)">仅显示前 8 步，勾选"显示全部"查看完整过程</span>` : '';
+
+    h += `<div class="steps-container"><div class="steps-header">
+      <span>模2除法过程 (共 ${total} 步)</span>${warn}</div>`;
+
+    for (let i = 0; i < maxShow; i++) {
+      const s = result.steps[i];
+      const note = s.didXor ? 'XOR 多项式' : '首位为 0，XOR 全零（不变）';
+      const barLen = Math.max(s.before.length, divisor.length);
+
+      h += `<div class="step">
+        <div class="step-label"><span class="step-num">STEP ${s.stepNum}</span>${note}</div>
+        <div class="step-binary">`;
+
+      h += `<span class="c-div">${s.before}</span>\n`;
+      h += s.didXor
+        ? `<span class="c-pol">${divisor}</span>\n`
+        : `<span class="c-dim">${'0'.repeat(divisor.length)}</span>\n`;
+      h += `<span class="c-dim">${'─'.repeat(barLen)}</span>\n`;
+      h += `<span class="c-xor">${s.xorResult}</span>`;
+      if (s.nextBit !== '') h += ` <span class="c-dim">↓ 拉下 ${s.nextBit}</span>`;
+      h += `</div></div>`;
+    }
+
+    /* ---- final ---- */
+    h += `<div class="step" style="border-color:var(--accent2)">
+      <div class="step-label"><span class="step-num" style="color:var(--accent2)">RESULT</span>最终余数 = CRC 校验码</div>
+      <div class="step-binary"><span class="c-res">${crc}</span></div></div>`;
+
+    h += '</div></div>';
+    out.innerHTML = h;
+  } catch (err) {
+    out.innerHTML = `<div class="result-box" style="border-color:var(--red)">
+      <div class="result-header" style="color:var(--red)">错误</div>
+      <div style="color:var(--red)">${err.message}</div></div>`;
+  }
+}
+
+calculate();
+</script>
+</body>
+</html>
